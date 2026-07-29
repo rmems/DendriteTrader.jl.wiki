@@ -1,5 +1,9 @@
 # dYdX Client
 
+![Wiki hero](assets/hero-16x9.jpg)
+
+*Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
+
 Read-only REST client for dYdX v4 perpetual market data. No API key required for public market data endpoints.
 
 ## Quick Example

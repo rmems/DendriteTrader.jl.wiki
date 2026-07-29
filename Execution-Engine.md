@@ -1,5 +1,9 @@
 # Execution Engine
 
+![Wiki hero](assets/hero-16x9.jpg)
+
+*Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
+
 The `ExecutionEngine` is the core stateful component that gates, sizes, and processes trade signals.
 
 ## Quick Example

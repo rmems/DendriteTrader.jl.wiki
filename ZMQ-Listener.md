@@ -1,5 +1,9 @@
 # ZMQ Listener
 
+![Wiki hero](assets/hero-16x9.jpg)
+
+*Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
+
 The ZMQ SUB listener connects to a signal producer (typically a Rust service) and processes incoming JSON trade signals through the `ExecutionEngine`.
 
 ## Quick Example

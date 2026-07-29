@@ -1,5 +1,9 @@
 # DendriteTrader.jl
 
+![Wiki hero](assets/hero-16x9.jpg)
+
+*Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
+
 **Julia strategy, diagnostics, paper-trading, and control-plane tooling for neural trading systems.**
 
 DendriteTrader consumes neural trade signals from Spiking Neural Networks, applies confidence gating, sizes positions with integrated Kelly/fractional-Kelly helpers, tracks paper positions, and exposes read-only market-data utilities. It is intentionally scoped as the Julia-side control-plane layer; deterministic low-latency execution loops belong in Rust services such as `corpus-ipc`.

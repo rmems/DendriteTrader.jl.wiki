@@ -1,5 +1,9 @@
 # Kelly Sizing
 
+![Wiki hero](assets/hero-16x9.jpg)
+
+*Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
+
 DendriteTrader folds the former standalone SpikeKelly sizing helpers into the main package. The sizing API maps neural confidence scores and trade statistics to Kelly or fractional-Kelly capital allocations.
 
 ## Quick Example
