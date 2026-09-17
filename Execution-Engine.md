@@ -32,7 +32,8 @@ decision = execute_signal!(engine, signal, 10_000.0)
 ## ExecutionEngine
 
 ```julia
-ExecutionEngine(; confidence_threshold=0.85f0, max_position_size=10.0, payoff_ratio=1.5)
+ExecutionEngine(; confidence_threshold=0.85f0, max_position_size=10.0, payoff_ratio=1.5,
+                log_file=nothing, truncate=false)
 ```
 
 | Field | Type | Default | Description |
@@ -41,6 +42,11 @@ ExecutionEngine(; confidence_threshold=0.85f0, max_position_size=10.0, payoff_ra
 | `max_position_size` | `Float64` | 10.0 | Hard cap on position units |
 | `payoff_ratio` | `Float64` | 1.5 | Odds-style average win/loss ratio for Kelly |
 | `positions` | `Dict{String, Float64}` | empty | Current open positions (ticker -> quantity) |
+| `log_file` | `Union{String, Nothing}` | `nothing` | Optional path to a JSON-lines event log; every `SignalEvent` is appended as it is recorded |
+| `log_io` | `Union{IOStream, Nothing}` | `nothing` | Open file handle for the event log (if configured) |
+| `log_lock` | `ReentrantLock` | — | Lock serializing `log_io` writes |
+
+Pass `truncate=true` to truncate an existing log on open instead of appending.
 
 ## TradeSignal
 
@@ -125,6 +131,44 @@ Structured event for signal lifecycle tracking.
 | `kelly_fraction` | `Float64` | Kelly fraction used |
 | `latency_ns` | `Int64` | Latency in nanoseconds |
 | `timestamp` | `Float64` | Wall-clock time of event |
+| `executed` | `Bool` | Whether the signal was executed |
+| `position_units` | `Float64` | Units traded for this event |
+| `applied_fraction` | `Float64` | Actual fraction of account used |
+
+## Event Persistence
+
+Passing `log_file` to `ExecutionEngine` appends every `SignalEvent` to a
+JSON-lines log as it is recorded, so signal history and decisions survive
+process restarts. Writes are serialized through the engine's `log_lock` and
+flushed by `stop!(engine)`; a `finalizer` also closes the handle on garbage
+collection.
+
+Each line is a JSON object with all `SignalEvent` fields plus a
+`schema_version` field (currently `1`):
+
+```julia
+engine = ExecutionEngine(
+    confidence_threshold = Float32(0.85),
+    log_file             = "events.jsonl",
+    truncate             = true,   # truncate existing log instead of appending
+)
+```
+
+Close the handle explicitly when finished:
+
+```julia
+close_log!(engine)
+```
+
+Replay the log for audit or backtest comparison:
+
+```julia
+history = load_history("events.jsonl")  # Vector{SignalEvent}
+```
+
+`load_history` returns an empty vector for missing or empty files, skips
+malformed lines with a warning, and skips lines whose `schema_version` does
+not match the writer's version.
 
 ## Helper Functions
 
@@ -159,3 +203,21 @@ events(engine) -> Vector{SignalEvent}
 ```
 
 Return the event log for the engine.
+
+### close_log!
+
+```julia
+close_log!(engine)
+```
+
+Flush and close the event log file handle, if one is open.
+
+### load_history
+
+```julia
+load_history(path) -> Vector{SignalEvent}
+```
+
+Load a JSON-lines event history written by an `ExecutionEngine` with
+`log_file`. Returns an empty vector for missing or empty files; skips
+malformed lines and lines with an unexpected `schema_version` with a warning.

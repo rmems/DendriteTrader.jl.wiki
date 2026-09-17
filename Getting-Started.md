@@ -15,7 +15,7 @@
 ### From GitHub
 
 ```julia
-] add https://github.com/Limen-Neural/DendriteTrader.jl
+] add https://github.com/rmems/DendriteTrader.jl
 ```
 
 ### Dependencies
@@ -26,7 +26,7 @@
 | `HTTP`  | 1.0     | REST calls to dYdX v4 indexer |
 | `JSON`  | 0.21    | Signal deserialization |
 
-Requires Julia >= 1.9.
+Requires Julia >= 1.10 (per `[compat] julia = "1.10"` in `Project.toml`; CI tests 1.10, 1.11, 1.12).
 
 ## Your First Signal
 
@@ -90,6 +90,29 @@ print_summary(result)
 export_equity_csv(result, "output/equity.csv")
 export_trade_log_json(result, "output/trades.json")
 ```
+
+## Persisting Signal History
+
+Every `SignalEvent` can be appended to a JSON-lines log as it is recorded, so
+signal history and decisions survive process restarts:
+
+```julia
+using DendriteTrader
+
+engine = ExecutionEngine(
+    confidence_threshold = Float32(0.85),
+    log_file             = "events.jsonl",
+)
+
+# ... process signals ...
+
+close_log!(engine)          # flush and close (stop! also flushes)
+
+history = load_history("events.jsonl")   # replay: Vector{SignalEvent}
+```
+
+`load_history` returns an empty vector for missing or empty files and skips
+malformed lines with a warning.
 
 ## Your First ZMQ Listener
 

@@ -37,6 +37,9 @@ test/
 | `Kelly sizing` | `kelly_fraction`, `half_kelly`, `from_confidence`, `risk_tier`, `size_position` |
 | `ExecutionEngine — zero-sized rejection` | Zero balance rejection, unit capping |
 | `Backtest` | Config constructors, equity curves, PnL, drawdown, Sharpe, Sortino, Calmar, round-trips, re-entries, MTM |
+| `ExecutionEngine event persistence` | JSON-lines log append, `truncate`, `close_log!`, flush on `stop!` |
+| `load_history resilience` | Missing/empty files, malformed lines, schema-version mismatches |
+| `Backtest log_file` | Event trail persistence through `BacktestConfig` / `run_backtest` |
 
 ### Integration Tests (test_dydx.jl)
 

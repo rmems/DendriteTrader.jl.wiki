@@ -42,6 +42,7 @@ DendriteTrader occupies the **Brain / control-plane** layer of the neurotrading 
 | `DydxClient` | Read-only dYdX v4 REST client with rate limiting + caching |
 | ZMQ Listener | Async signal ingestion with topic filtering and reconnection |
 | `Backtest` | Paper-trading harness with Sharpe/Sortino/Calmar metrics |
+| Event log | JSON-lines persistence via `log_file`, replay with `load_history` |
 
 ## Quick Start
 

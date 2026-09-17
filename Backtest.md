@@ -31,13 +31,21 @@ print_summary(result)
 # Export results
 export_equity_csv(result, "output/equity.csv")
 export_trade_log_json(result, "output/trades.json")
+
+# Optionally persist the backtest event trail as JSON lines
+config_log = BacktestConfig(
+    initial_balance = 10_000.0,
+    log_file        = "backtest_events.jsonl",
+)
+result = run_backtest(config_log, signals)
 ```
 
 ## BacktestConfig
 
 ```julia
 BacktestConfig(; initial_balance, confidence_threshold, payoff_ratio,
-               max_position_size, risk_free_rate, slippage_pct, commission_pct)
+               max_position_size, risk_free_rate, slippage_pct, commission_pct,
+               log_file)
 ```
 
 | Field | Type | Default | Description |
@@ -49,14 +57,16 @@ BacktestConfig(; initial_balance, confidence_threshold, payoff_ratio,
 | `risk_free_rate` | `Float64` | 0.0 | Annualized risk-free rate for Sharpe/Sortino |
 | `slippage_pct` | `Float64` | 0.0 | Slippage percentage per trade |
 | `commission_pct` | `Float64` | 0.0 | Commission percentage per trade |
+| `log_file` | `Union{String, Nothing}` | `nothing` | Optional JSON-lines event log path forwarded to `ExecutionEngine` |
 
 ## run_backtest
 
 ```julia
-run_backtest(config, signals) -> BacktestResult
+run_backtest(config, signals; log_file=config.log_file) -> BacktestResult
 ```
 
 Replay `Vector{TradeSignal}` through the engine. Applies slippage and commission when configured.
+The `log_file` keyword overrides `config.log_file` if provided; pass `nothing` to disable logging.
 
 ### Position Handling
 
