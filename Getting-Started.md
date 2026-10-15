@@ -20,13 +20,17 @@
 
 ### Dependencies
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `ZMQ`   | 1.2     | ZeroMQ SUB socket for signal ingestion |
-| `HTTP`  | 1.0     | REST calls to dYdX v4 indexer |
-| `JSON`  | 0.21    | Signal deserialization |
+| Package | Compat | Purpose |
+|---------|--------|---------|
+| `HTTP` | 1.0, 2.7 | REST calls to the dYdX v4 indexer |
+| `JSON` | 0.21, 1.9 | Signal, event log, and replay JSONL parsing |
+| `LinearAlgebra` | 1.10 | Ridge solve in `RidgeClassifier` |
+| `Printf` | 1.10 | Backtest summary formatting |
+| `TOML` | 1 | `load_config` for `.toml` files |
+| `YAML` | 0.4 | `load_config` for `.yaml` / `.yml` files |
+| `ZMQ` | 1.2 | ZeroMQ SUB socket for signal ingestion |
 
-Requires Julia >= 1.10 (per `[compat] julia = "1.10"` in `Project.toml`; CI tests 1.10, 1.11, 1.12).
+Requires Julia >= 1.10 (`[compat] julia = "1.10"`). CI runs Julia 1.13, and the devcontainer image is `julia:1.12`.
 
 ## Your First Signal
 
@@ -61,6 +65,26 @@ else
     println("Rejected: $(decision.reason)")
 end
 ```
+
+## Configure the Engine From a File
+
+`load_config` builds an `ExecutionEngine` from a flat TOML or YAML file. Unknown keys and wrong-type values raise `ArgumentError`.
+
+```yaml
+# engine.yaml
+confidence_threshold: 0.90
+max_position_size: 25.0
+max_portfolio_exposure: 100000.0
+payoff_ratio: 1.75
+log_file: events.jsonl      # resolved relative to this file
+truncate: true
+```
+
+```julia
+engine = load_config("engine.yaml")
+```
+
+See [Execution Engine](Execution-Engine.md#load_config) for the full schema.
 
 ## Your First Backtest
 
@@ -152,8 +176,22 @@ if price !== nothing
 end
 ```
 
+## Replaying Market Events
+
+```julia
+using DendriteTrader
+
+session   = load_session_jsonl("test/fixtures/book_session.jsonl")
+book      = OrderBookState(session.venue, session.instrument)
+snapshots = replay!(book, session)
+features  = microstructure_features(snapshots)
+```
+
+See [Market Replay](Market-Replay.md) and [Research Pipeline](Research-Pipeline.md).
+
 ## Next Steps
 
 - [Architecture](Architecture.md) — understand the module hierarchy
 - [Kelly Sizing](Kelly-Sizing.md) — deep dive into position sizing
 - [Backtest](Backtest.md) — full backtest harness reference
+- [Research Pipeline](Research-Pipeline.md) — features, labels, splits, baselines, spike encoder

@@ -4,7 +4,7 @@
 
 *Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
 
-The ZMQ SUB listener connects to a signal producer (typically a Rust service) and processes incoming JSON trade signals through the `ExecutionEngine`.
+The ZMQ SUB listener connects to a signal producer (typically a Rust service), validates each JSON message, and runs it through `execute_signal!`.
 
 ## Quick Example
 
@@ -13,60 +13,73 @@ using DendriteTrader
 
 engine = ExecutionEngine(confidence_threshold = Float32(0.85))
 
-# Run in background task
 t = @async start!(
     engine;
     zmq_endpoint = "tcp://localhost:5555",
-    on_decision = decision -> begin
+    zmq_topic    = "trade.signal",
+    on_decision  = decision -> begin
         if decision.executed
             println("Executed: $(decision.signal.ticker) x $(round(decision.position_units, digits=4))")
-            println("  Latency: $(decision.latency_ns) ns")
-            println("  Kelly fraction: $(round(decision.kelly_fraction, digits=4))")
         else
             println("Rejected: $(decision.reason)")
         end
     end,
 )
 
-# Stop after 60 seconds
 sleep(60)
 stop!(engine)
+wait(t)
 ```
 
 ## start!
 
 ```julia
-start!(engine; zmq_endpoint, account_balance, on_decision, timeout_s)
+start!(engine; zmq_endpoint="tcp://localhost:5555", zmq_topic="",
+       account_balance=10_000.0, on_decision=decision -> nothing,
+       timeout_s=nothing, reconnect_interval_s=5.0, max_reconnect_attempts=0)
 ```
-
-Start the ZMQ SUB listener loop.
-
-### Arguments
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `engine` | `ExecutionEngine` | required | Engine instance |
-| `zmq_endpoint` | `String` | `"tcp://localhost:5555"` | ZMQ endpoint to connect to |
-| `account_balance` | `Float64` | `10_000.0` | Account size for Kelly sizing |
-| `on_decision` | `Function` | no-op | Callback `(ExecutionDecision) -> Nothing` |
-| `timeout_s` | `Float64 \| Nothing` | `nothing` | Auto-stop after N seconds (nothing = run forever) |
+| `engine` | `ExecutionEngine` | required | Engine to process signals |
+| `zmq_endpoint` | `String` | `"tcp://localhost:5555"` | Endpoint to connect to, e.g. `tcp://…` or `ipc:///tmp/signals.ipc` |
+| `zmq_topic` | `String` | `""` | Subscription prefix; `""` receives every message |
+| `account_balance` | `Float64` | `10_000.0` | Balance passed to `execute_signal!` |
+| `on_decision` | callable | no-op | Called with each `ExecutionDecision` |
+| `timeout_s` | `Float64` or `nothing` | `nothing` | Total run time before auto-stop (`nothing` = forever) |
+| `reconnect_interval_s` | `Float64` | `5.0` | Wait between reconnect attempts |
+| `max_reconnect_attempts` | `Int` | `0` | Stop after this many consecutive reconnects; `0` = unlimited |
 
-### Endpoint Formats
+`start!` resets `engine.should_stop` to `false` on entry, so an engine can be stopped and started again.
 
-- TCP: `"tcp://localhost:5555"` or `"tcp://192.168.1.100:5555"`
-- IPC: `"ipc:///tmp/signals.ipc"`
-- Inproc: `"inproc://signals"`
+## Message Handling
 
-### Topic Filtering
+For each received message:
 
-The listener subscribes to all topics (`ZMQ.subscribe(socket, "")`). To filter by topic prefix, modify the subscription before the loop or use a custom wrapper:
+1. `strip_zmq_topic(msg, zmq_topic)` removes the topic prefix. It measures the prefix in bytes (`ncodeunits`), so multi-byte UTF-8 topics are stripped correctly. If the topic is empty or not a prefix, the full message is used.
+2. `JSON.parse` the payload.
+3. `validate_signal`. An invalid signal is logged as `[execution] Invalid signal: …` and skipped. No `SignalEvent` is recorded.
+4. `TradeSignal(data)` → `execute_signal!(engine, signal, account_balance)` → `on_decision(decision)`.
 
-```julia
-# Subscribe only to BTC signals (topic prefix filtering)
-ctx = ZMQ.Context()
-socket = ZMQ.Socket(ctx, ZMQ.SUB)
-ZMQ.subscribe(socket, "BTC")  # only messages starting with "BTC"
-```
+Errors inside the receive loop are handled by type:
+
+| Error | Behavior |
+|-------|----------|
+| `ZMQ.TimeoutError` | Normal 1-second receive timeout (`socket.rcvtimeo = 1000`); loop back and re-check `should_stop` / `timeout_s` |
+| `ZMQ.StateError` | Transport error; break out and reconnect |
+| Anything else (JSON parse, callback, etc.) | `@warn "[execution] Message handling error (not reconnecting)"` and keep listening |
+
+## Reconnection
+
+Each connection attempt builds a new `ZMQ.Context` and `SUB` socket inside a `try` block. The `finally` block always closes both. After a connection ends without a stop or timeout:
+
+- If at least one message was processed on that connection, the reconnect counter resets to 0.
+- The counter increments. When `max_reconnect_attempts > 0` and the counter reaches it, the listener stops with a warning.
+- Otherwise it waits `reconnect_interval_s` in 0.5-second slices (so `stop!` and `timeout_s` take effect quickly) and reconnects.
+
+The wait is a fixed interval, with no exponential backoff. `ZMQ.connect` succeeds even with no live peer, so a connection only counts as healthy once a message has been processed.
+
+An `InterruptException` raised while connecting is rethrown.
 
 ## stop!
 
@@ -74,50 +87,15 @@ ZMQ.subscribe(socket, "BTC")  # only messages starting with "BTC"
 stop!(engine)
 ```
 
-Signal the engine to stop its ZMQ listener loop. Call this from another task or thread to gracefully shut down `start!`. Uses `Threads.Atomic{Bool}` for thread-safe signaling.
-
-```julia
-# From another task
-stop!(engine)
-```
-
-## Reconnection
-
-The listener uses a 1-second receive timeout (`ZMQ.set_rcvtimeo(socket, 1000)`) so it can check `engine.should_stop` periodically. If the ZMQ endpoint is unavailable, the listener will log a warning and retry on the next receive cycle.
-
-For production use, consider wrapping `start!` in a retry loop:
-
-```julia
-while true
-    try
-        start!(engine; zmq_endpoint="tcp://signal-producer:5555")
-    catch e
-        e isa InterruptException && rethrow()
-        @warn "Listener crashed, restarting in 5s" exception=e
-        sleep(5)
-    end
-    engine.should_stop[] && break
-end
-```
-
-## Signal Validation
-
-Every incoming JSON message is validated via `validate_signal` before processing. Invalid signals are logged as warnings and skipped:
-
-```
-[execution] Invalid signal: confidence must be in [0.0, 1.0], got: 1.5
-```
+Sets `engine.should_stop[] = true` and flushes the event log. The listener notices within about one receive timeout (1 s). When `start!` exits it flushes the log again and logs `[execution] ZMQ listener stopped`.
 
 ## Graceful Shutdown
 
 ```julia
-engine = ExecutionEngine()
-
-t = @async start!(engine; zmq_endpoint="tcp://localhost:5555")
-
+engine = ExecutionEngine(log_file = "events.jsonl")
+t = @async start!(engine; zmq_endpoint = "tcp://localhost:5555")
 # ... later ...
 stop!(engine)
-wait(t)  # wait for clean exit
+wait(t)
+close_log!(engine)
 ```
-
-The listener closes the ZMQ socket and context in a `finally` block, ensuring cleanup even on errors.

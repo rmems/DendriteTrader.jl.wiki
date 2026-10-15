@@ -65,7 +65,7 @@ Mid-price between best bid and ask: `(best_bid + best_ask) / 2.0`.
 spread_bps(p::DydxPrice) -> Float64
 ```
 
-Bid-ask spread in basis points: `(best_ask - best_bid) / best_ask * 10_000`.
+Bid-ask spread in basis points: `max(best_ask - best_bid, 0) / max(best_ask, 1e-9) * 10_000`.
 
 ## get_price
 
@@ -73,7 +73,12 @@ Bid-ask spread in basis points: `(best_ask - best_bid) / best_ask * 10_000`.
 get_price(client, ticker) -> Union{DydxPrice, Nothing}
 ```
 
-Fetch current oracle price and orderbook top for `ticker`. Returns `nothing` on network error. Uses cache if configured. Makes two HTTP calls per fetch (orderbook + markets endpoint), each subject to rate limiting.
+Fetch current oracle price and orderbook top for `ticker`. Uses the cache first if one is configured. On a cache miss it makes two HTTP calls, each preceded by `acquire!` when a rate limiter is configured:
+
+1. `GET {base_url}/orderbooks/perpetualMarket/{ticker}`: first bid and first ask (`0.0` if a side is empty).
+2. `GET {base_url}/perpetualMarkets?ticker={ticker}`: `oraclePrice` for the ticker. If the ticker is missing from the response, the oracle price falls back to `(best_bid + best_ask) / 2`.
+
+Both requests use `readtimeout = timeout_s`. The result is stored in the cache. Any error other than `InterruptException` is logged with `@warn` and returns `nothing`.
 
 ## RateLimiter
 

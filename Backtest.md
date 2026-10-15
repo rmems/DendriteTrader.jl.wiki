@@ -68,16 +68,22 @@ run_backtest(config, signals; log_file=config.log_file) -> BacktestResult
 Replay `Vector{TradeSignal}` through the engine. Applies slippage and commission when configured.
 The `log_file` keyword overrides `config.log_file` if provided; pass `nothing` to disable logging.
 
-### Position Handling
+### Engine Setup
 
-- **Open**: New position created on first executed signal for a ticker
-- **Same-side re-entry**: Accumulates position units with weighted-average entry, capped at `max_position_size`
-- **Close**: Opposite-side signal closes the position; uses opened units (not exit signal's Kelly size)
-- **Mark-to-market**: Non-executed signals update the mark price for MTM equity calculation
+`run_backtest` builds a fresh `ExecutionEngine` from `confidence_threshold`, `max_position_size`, `payoff_ratio`, and `log_file`. It does not pass `max_portfolio_exposure`, so the engine runs with the unlimited (`Inf`) default. Each signal is executed with `observed_ns = signal.timestamp_ns`, so latency does not depend on the wall clock. The engine's event log is closed (`close_log!`) when the run ends.
 
-### Slippage
+### Position Model
 
-Adverse market-order slippage: buys fill higher, sells fill lower.
+From the `run_backtest` docstring and loop:
+
+- **Open**: the first executed signal for a ticker opens a long (`BUY`) or short (`SELL`) position at the slipped execution price, with the engine's Kelly-sized units. Commission is charged on entry.
+- **Same-side signal while open**: ignored. The engine is not called, no event is recorded, and the first entry is kept. Only the mark price is updated.
+- **Close**: an opposite-side signal closes the whole position (all-or-nothing). It is sent to the engine with `position_units_override` set to the entry units, so the engine's position book and event use the same quantity. Partial covers and flips are not supported.
+- **Mark-to-market**: open positions are marked to the latest signal price for their ticker, including signals that the engine rejects (the unslipped price).
+
+### Slippage and Commission
+
+`apply_slippage` is adverse: buys fill at `price × (1 + slippage_pct/100)`, sells at `price × (1 − slippage_pct/100)`. Commission is `units × execution_price × commission_pct/100`, charged on both entry and close. Closed-trade `pnl` is gross PnL minus both commissions.
 
 ## BacktestResult
 
@@ -88,26 +94,29 @@ Adverse market-order slippage: buys fill higher, sells fill lower.
 | `final_balance` | `Float64` | Ending balance (MTM equity) |
 | `total_return` | `Float64` | Total return percentage |
 | `max_drawdown` | `Float64` | Maximum drawdown percentage |
-| `win_rate` | `Float64` | Fraction of profitable trades (of closed trades) |
-| `total_trades` | `Int` | Number of closed round-trips |
-| `equity_curve` | `Vector{Float64}` | Balance after each signal |
-| `trade_log` | `Vector{TradeRecord}` | All executed trades with PnL |
+| `win_rate` | `Float64` | Share of closed trades with `pnl > 0` (break-even counts as a loss) |
+| `total_trades` | `Int` | `length(trade_log)`: closed round-trips plus open short entries (long opens are not logged until they close) |
+| `equity_curve` | `Vector{Float64}` | Starts with `initial_balance`, then marked-to-market equity after each signal |
+| `trade_log` | `Vector{TradeRecord}` | Closed round-trips and open short entries |
 | `events` | `Vector{SignalEvent}` | Raw engine events |
 | `sharpe_ratio` | `Float64` | Annualized Sharpe ratio |
 | `sortino_ratio` | `Float64` | Annualized Sortino ratio |
 | `calmar_ratio` | `Float64` | Calmar ratio (annualized return / max drawdown) |
+
+A 10-argument positional `BacktestResult` constructor is kept for backward compatibility; it sets the three ratios to `0.0`.
 
 ### TradeRecord
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `ticker` | `String` | Market symbol |
-| `side` | `String` | "BUY" or "SELL" |
-| `entry_time` | `Int64` | Signal timestamp (ns) |
-| `price` | `Float64` | Execution price |
-| `units` | `Float64` | Position size |
-| `kelly_fraction` | `Float64` | Kelly fraction used |
-| `pnl` | `Float64` | Realized PnL (0.0 for same-side fills) |
+| `side` | `String` | `string(signal.side)` (`"Buy"` or `"Sell"`); the closing side for closed trades |
+| `entry_time` | `Int64` | Timestamp (ns) of the signal that produced the record |
+| `price` | `Float64` | Slipped execution price |
+| `units` | `Float64` | Entry units (for closed trades) |
+| `kelly_fraction` | `Float64` | Kelly fraction of the signal that produced the record |
+| `pnl` | `Float64` | Realized PnL net of commissions (0.0 for an open short entry) |
+| `is_closed` | `Bool` | `true` for a closed round-trip, `false` for an open short entry |
 
 ## print_summary
 
@@ -170,18 +179,24 @@ Export trade log to JSON array.
 
 ## Metrics
 
+Per-period returns come from consecutive equity-curve points (`compute_period_returns`). When prior equity is non-positive, a further fall is recorded as `-1.0`.
+
+### Max Drawdown
+
+Largest `(peak − equity) / peak × 100` over the equity curve, skipping points where the running peak is non-positive.
+
 ### Sharpe Ratio
 
-Annualized using `sqrt(252 * signals_per_day)`. Uses per-signal risk-free rate subtraction so the ratio is independent of signal frequency.
+`(mean − rf) / std × sqrt(252 × spd)`, with sample (N−1) standard deviation. `spd` (signals per day) is `n_returns / n_periods` when the span is in calendar days, else `1`. The annual risk-free rate is converted to a per-signal rate: `(1 + r)^(1 / (252 × spd)) − 1`. Returns `0.0` with fewer than 2 returns or near-zero deviation.
 
 ### Sortino Ratio
 
-Like Sharpe but uses downside deviation only. Uses sample (N-1) standard deviation.
+Like Sharpe, but divides by the sample (N−1) downside deviation of `min(r − rf, 0)`.
 
 ### Calmar Ratio
 
-Annualized return / max drawdown. Uses 365-day exponent for calendar-day spans, 252-day for trading-day spans. Returns 0.0 on account wipeout.
+`((1 + total_return/100)^(D / n_periods) − 1) / (max_drawdown/100)`, with `D = 365` for calendar-day spans and `252` otherwise. Returns `0.0` when drawdown is ~0 or the account is wiped out (`total_return <= −100`).
 
 ### Annualization
 
-When signal timestamps span >= 1 day, annualization uses calendar days. Otherwise falls back to signal count.
+`estimate_n_periods`: if the signal timestamps span at least one day, `n_periods` is the rounded number of calendar days. Otherwise it falls back to the number of return periods (one per processed signal).

@@ -35,7 +35,7 @@ println(position.risk)            # Moderate
 kelly_fraction(; win_rate, avg_win, avg_loss) -> Float64
 ```
 
-Compute a conservative half-Kelly position fraction from historical trade statistics. Returns a fraction clamped to `[0.0, 0.20]`.
+Compute a conservative half-Kelly position fraction from historical trade statistics: `b = avg_win / avg_loss`, `full = (p·b − q) / b`, result `clamp(full × 0.5, 0.0, 0.20)`. `win_rate` is clamped to `[0, 1]`, and `avg_win` / `avg_loss` are floored at `1e-9`.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -57,11 +57,11 @@ f_bad = kelly_fraction(win_rate = 0.40, avg_win = 1.0, avg_loss = 2.0)
 half_kelly(p, b) -> Float64
 ```
 
-Compute the half-Kelly fraction for win probability `p` and payoff ratio `b`.
+Compute the half-Kelly fraction for win probability `p` and payoff ratio `b`. `p` is clamped to `[0, 1]`, `b` is floored at `1e-9`, and the result is clamped to `[0.0, 1.0]`. The `0.20` cap applies only to `kelly_fraction`.
 
 ```julia
 hk = half_kelly(0.60, 1.5)
-# Equivalent to: full = (p * b - (1-p)) / b; result = full * 0.5
+# full = (p * b - (1-p)) / b; result = clamp(full * 0.5, 0.0, 1.0)
 ```
 
 ### from_confidence
@@ -124,7 +124,7 @@ Result struct from `size_position`.
 size_position(; confidence, price, account_balance, payoff_ratio=1.5, kelly_scalar=0.5) -> PositionSize
 ```
 
-Compute full position sizing from neural confidence. Non-positive prices or balances return a zero-sized position.
+Compute full position sizing from neural confidence: `k = clamp(full_kelly × kelly_scalar, 0.0, 1.0)`, `units = k × account_balance / price`. Non-positive prices or balances return a zero-sized position. `ExecutionEngine` calls this with the default `kelly_scalar = 0.5` and then caps units at `max_position_size`.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -136,10 +136,10 @@ Compute full position sizing from neural confidence. Non-positive prices or bala
 
 ```julia
 pos = size_position(confidence = 0.90, price = 100.0, account_balance = 10_000.0)
-pos.units            # e.g., 45.0
-pos.kelly_fraction   # e.g., 0.45
+pos.units            # ≈ 41.67  (k × balance / price)
+pos.kelly_fraction   # ≈ 0.4167 (full Kelly 0.8333 × kelly_scalar 0.5)
 pos.risk             # Moderate
-pos.account_risk_pct # e.g., 45.0
+pos.account_risk_pct # ≈ 41.67
 ```
 
 ## Migration from SpikeKelly

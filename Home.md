@@ -6,59 +6,64 @@
 
 **Julia strategy, diagnostics, paper-trading, and control-plane tooling for neural trading systems.**
 
-DendriteTrader consumes neural trade signals from Spiking Neural Networks, applies confidence gating, sizes positions with integrated Kelly/fractional-Kelly helpers, tracks paper positions, and exposes read-only market-data utilities. It is intentionally scoped as the Julia-side control-plane layer; deterministic low-latency execution loops belong in Rust services such as `corpus-ipc`.
+DendriteTrader consumes neural trade signals, applies a confidence gate, sizes positions with built-in Kelly/fractional-Kelly helpers, enforces per-signal and portfolio-level exposure caps, tracks paper positions, and offers read-only dYdX v4 market data. It also contains an event-driven market-microstructure research layer: deterministic integer-tick L2 replay, causal features and labels, walk-forward splits, baseline forecast models, and a delta spike encoder.
+
+It is experimental software. The README says it is not a production HFT runtime, a profit claim, or financial advice. Low-latency execution loops belong in Rust services such as `corpus-ipc`.
 
 ## Quick Links
 
 | Page | Description |
 |------|-------------|
-| [Getting Started](Getting-Started.md) | Installation, first signal, first backtest |
-| [Architecture](Architecture.md) | Module hierarchy, ecosystem boundary, data flow |
-| [Kelly Sizing](Kelly-Sizing.md) | SizingModule API, RiskTier, PositionSize |
-| [Execution Engine](Execution-Engine.md) | ExecutionEngine, TradeSignal, execute_signal!, events |
-| [ZMQ Listener](ZMQ-Listener.md) | start!, stop!, topic filtering, reconnection |
-| [dYdX Client](dYdX-Client.md) | DydxClient, DydxPrice, get_price, RateLimiter, PriceCache |
-| [Backtest](Backtest.md) | BacktestConfig, run_backtest, metrics, I/O |
-| [Testing](Testing.md) | Test structure, CI matrix, running tests locally |
+| [Getting Started](Getting-Started.md) | Installation, first signal, config file, first backtest |
+| [Architecture](Architecture.md) | Module hierarchy, signal-to-decision flow, research pipeline, repository boundary |
+| [Execution Engine](Execution-Engine.md) | `ExecutionEngine`, `load_config`, `execute_signal!`, portfolio exposure cap, events |
+| [Kelly Sizing](Kelly-Sizing.md) | `SizingModule` API, `RiskTier`, `PositionSize` |
+| [ZMQ Listener](ZMQ-Listener.md) | `start!`, `stop!`, topic filtering, reconnection |
+| [dYdX Client](dYdX-Client.md) | `DydxClient`, `DydxPrice`, `get_price`, `RateLimiter`, `PriceCache` |
+| [Backtest](Backtest.md) | `BacktestConfig`, `run_backtest`, position model, metrics, I/O |
+| [Market Replay](Market-Replay.md) | `BookDelta`, `TradePrint`, `OrderBookState`, `replay!`, `load_session_jsonl` |
+| [Research Pipeline](Research-Pipeline.md) | Features, normalization, labels, splits, forecast baselines, spike encoder |
+| [Testing](Testing.md) | Test layout, CI workflows, running tests locally |
 
 ## Ecosystem Role
 
-DendriteTrader occupies the **Brain / control-plane** layer of the neurotrading ecosystem:
-
 | Layer | Responsibility | Entity |
 |-------|---------------|--------|
-| **Strategy / Control** | Signal gating, sizing, diagnostics, backtesting | DendriteTrader.jl |
-| **Execution / Muscle** | HFT loops, IPC, venue connectivity | corpus-ipc (Rust) |
+| **Strategy / Control** | Signal gating, sizing, paper decisions, backtesting, research | DendriteTrader.jl |
+| **Execution / Muscle** | Low-latency loops, IPC, venue connectivity | corpus-ipc (Rust) |
 | **Accounting** | Persistent ledger, energy, realized PnL | metabolic-ledger (Rust) |
-| **Venue** | Order execution and market data | dYdX v4 |
+| **Venue (read-only)** | Market data | dYdX v4 indexer |
 
 ## Core Components
 
 | Component | Purpose |
 |-----------|---------|
-| `TradeSignal` | Validated signal struct (ticker, side, price, quantity, confidence, timestamp) |
-| `ExecutionEngine` | Stateful engine with confidence gate + position tracking |
-| `SizingModule` | Kelly Criterion sizing (kelly_fraction, half_kelly, size_position) |
-| `DydxClient` | Read-only dYdX v4 REST client with rate limiting + caching |
-| ZMQ Listener | Async signal ingestion with topic filtering and reconnection |
-| `Backtest` | Paper-trading harness with Sharpe/Sortino/Calmar metrics |
-| Event log | JSON-lines persistence via `log_file`, replay with `load_history` |
+| `TradeSignal` / `validate_signal` | Signal struct (ticker, side, price, quantity, confidence, timestamp_ns) and dictionary validation |
+| `ExecutionEngine` | Confidence gate, Kelly sizing, position cap, portfolio exposure cap, in-memory positions |
+| `load_config` | Build an `ExecutionEngine` from a flat TOML or YAML file |
+| Event log | `SignalEvent` JSON lines via `log_file`; read back with `load_history` |
+| `SizingModule` | `kelly_fraction`, `half_kelly`, `from_confidence`, `risk_tier`, `size_position` |
+| ZMQ listener | `start!` / `stop!` with topic filtering and reconnect |
+| `DydxClient` | Read-only dYdX v4 REST client with optional `RateLimiter` and `PriceCache` |
+| `Backtest` | Paper-trading harness with return, drawdown, win rate, Sharpe, Sortino, Calmar |
+| `Market` | Integer-tick L2 events, order book state, transactional replay |
+| `Features` / `Experiments` | Causal microstructure features, z-score normalization, event-horizon labels, embargoed splits |
+| `Models` / `Spikes` | `StationaryModel`, `ImbalanceRule`, `RidgeClassifier`; `DeltaEncoder` → `SpikeFrame` |
 
 ## Quick Start
 
 ```julia
 using DendriteTrader
 
-# Create engine
 engine = ExecutionEngine(
-    confidence_threshold = Float32(0.85),
-    max_position_size    = 10.0,
-    payoff_ratio         = 1.5,
+    confidence_threshold   = Float32(0.85),
+    max_position_size      = 10.0,
+    max_portfolio_exposure = 100_000.0,   # default Inf (unlimited)
+    payoff_ratio           = 1.5,
 )
 
-# Process a signal
 signal = TradeSignal(Dict(
-    "ticker"       => "BTC-USD",
+    "ticker"       => "MARKET-PAIR",
     "side"         => "BUY",
     "price"        => 100.0,
     "quantity"     => 1.0,
@@ -67,16 +72,27 @@ signal = TradeSignal(Dict(
 ))
 
 decision = execute_signal!(engine, signal, 10_000.0)
+portfolio_risk(engine)   # gross notional exposure across tickers
 ```
 
 ## Dependencies
 
-| Package | Purpose |
-|---------|---------|
-| `ZMQ` | ZeroMQ SUB socket for signal ingestion |
-| `HTTP` | REST calls to dYdX v4 indexer |
-| `JSON` | Signal deserialization |
+From `Project.toml` (`julia = "1.10"` compat):
+
+| Package | Compat | Purpose |
+|---------|--------|---------|
+| `HTTP` | 1.0, 2.7 | REST calls to the dYdX v4 indexer |
+| `JSON` | 0.21, 1.9 | Signal, event log, and replay JSONL parsing |
+| `LinearAlgebra` | 1.10 | Ridge solve in `RidgeClassifier` |
+| `Printf` | 1.10 | Backtest summary formatting |
+| `TOML` | 1 | `load_config` for `.toml` |
+| `YAML` | 0.4 | `load_config` for `.yaml` / `.yml` |
+| `ZMQ` | 1.2 | ZeroMQ SUB socket for signal ingestion |
 
 ## License
 
-Dual-licensed under MIT or Apache-2.0.
+Dual-licensed under MIT or Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE-2.0`).
+
+---
+
+*Wiki refreshed from code at [`9d1cb2e`](https://github.com/rmems/DendriteTrader.jl/commit/9d1cb2ec3ac2e77f3943dbdbc2677bb9d1759d73) by Wiki Keeper (Grok Bot).*
