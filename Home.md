@@ -1,9 +1,6 @@
 # DendriteTrader.jl
 
-![Wiki hero](assets/hero-16x9.jpg)
-
-*Generated with Grok Build: Grok 4.5 · xAI Imagine (`/imagine`)*
-
+![Banner](images/banner.jpg)
 **Julia strategy, diagnostics, paper-trading, and control-plane tooling for neural trading systems.**
 
 DendriteTrader consumes neural trade signals, applies a confidence gate, sizes positions with built-in Kelly/fractional-Kelly helpers, enforces per-signal and portfolio-level exposure caps, tracks paper positions, and offers read-only dYdX v4 market data. It also contains an event-driven market-microstructure research layer: deterministic integer-tick L2 replay, causal features and labels, walk-forward splits, baseline forecast models, and a delta spike encoder.
