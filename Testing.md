@@ -26,13 +26,14 @@ test/
 ├── market_replay.jl         # L2 replay API, validation, JSONL loading, transactional replay
 ├── features.jl              # causal features, labels, training-fitted normalization
 ├── leakage.jl               # leakage canaries, numeric edge cases, walk-forward splits
+├── leakage_splits_labels.jl # split/label leakage canaries with leaky controls (#108)
 ├── fixtures/
 │   └── book_session.jsonl   # six SIM/XYZ replay events
 └── integration/
     └── test_dydx.jl         # dYdX v4 integration tests (gated)
 ```
 
-`runtests.jl` includes `models.jl` and `spikes.jl` at the top, and `integration/test_dydx.jl`, `market_replay.jl`, `features.jl`, and `leakage.jl` at the end.
+`runtests.jl` includes `models.jl` and `spikes.jl` at the top, and `integration/test_dydx.jl`, `market_replay.jl`, `features.jl`, `leakage.jl`, and `leakage_splits_labels.jl` at the end.
 
 ### Unit Tests (runtests.jl)
 
@@ -63,6 +64,7 @@ test/
 | `market_replay.jl` | Market replay API, event validation, JSONL fixture loading, deterministic L2 replay, ordering and state integrity |
 | `features.jl` | Causal feature API, hand-derived features, contiguous sequences, label horizons, training-fitted normalization |
 | `leakage.jl` | Normalization and label leakage canaries, Int64/Float64/BigFloat edge cases, embargoed walk-forward splits |
+| `leakage_splits_labels.jl` | Walk-forward splits checked by event sequence (feature frames with skipped events, row tables with several rows per event); `RidgeClassifier` parameters independent of rows and labels past the training frame; `MovementTarget` cannot reach `predict!`, `encode!`, `transform!`, sizing, or signal-execution APIs. Each canary has a deliberately leaky control. Two `@test_broken` assertions document a known gap (see below). |
 | `models.jl` | `Forecast` validation, fit/predict/reset for all three baselines, no look-ahead in training targets |
 | `spikes.jl` | `DeltaEncoder` counts, saturation, threshold, reset, cross-call ordering, `spike_density` |
 
@@ -90,17 +92,25 @@ All workflows pin actions by SHA and use Julia **1.13**. `Project.toml` compat i
 
 | Workflow | Trigger | Jobs |
 |----------|---------|------|
-| `ci.yml` | push to `main` or `release/*`, pull requests | `Test (Julia 1.13)` (buildpkg + runtest); `JuliaFormatter` (`format(".", check=true)`) |
+| `ci.yml` | push to `main` or `release/*`, pull requests | `Test (Julia 1.13)` (buildpkg + runtest); `JuliaFormatter` (non-mutating check, fails on unformatted code) |
 | `docs.yml` | push to `main`, pull requests | Build docs on PRs (`DOCUMENTER_TEST=true`); build and deploy on `main` |
 | `integration.yml` | daily cron `23 6 * * *` (06:23 UTC, 1:23 AM CT), manual dispatch | dYdX v4 integration test with `DYDX_INTEGRATION=true` |
 
-Format check, as run in CI:
+Format check. Since #107 ([`b8f0e10`](https://github.com/rmems/DendriteTrader.jl/commit/b8f0e10)) the `JuliaFormatter` job is a real gate: JuliaFormatter 2.x ignores `check=true` (it reformatted in place and exited 0), so CI now installs JuliaFormatter `2.x` into a temporary environment and exits 1 when `format("."; overwrite = false)` returns `false`. The local equivalents from `AGENTS.md`:
 
 ```bash
-julia --project=. -e 'using Pkg; Pkg.add("JuliaFormatter"); using JuliaFormatter; format(".", check=true)'
+# Check (non-mutating; temp env, so Project.toml is untouched)
+julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.add(name="JuliaFormatter", version="2"); using JuliaFormatter; exit(format("."; overwrite=false) ? 0 : 1)'
+
+# Apply formatting in place
+julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.add(name="JuliaFormatter", version="2"); using JuliaFormatter; format(".")'
 ```
 
-`.JuliaFormatter.toml` sets `style = "default"`, `indent = 4`, `margin = 100`. Per `AGENTS.md`, don't commit the `Project.toml`/Manifest changes that `Pkg.add` makes.
+Don't use `check=true`. `.JuliaFormatter.toml` sets `style = "default"`, `indent = 4`, `margin = 100`.
+
+### Known gap: row-denominated embargo
+
+`walk_forward_splits` (`src/experiments/Splits.jl`) counts `embargo` and `max_horizon` in row positions, not event sequences. When several rows share an exchange event, an event-denominated horizon under-embargoes. `test/leakage_splits_labels.jl` documents this with two `@test_broken` assertions that must be flipped to `@test` once splits become sequence-aware or reject duplicate sequences; scaling the row embargo by rows-per-event removes the overlap (#108, [`5c3f26c`](https://github.com/rmems/DendriteTrader.jl/commit/5c3f26c)).
 
 ## Writing Tests
 

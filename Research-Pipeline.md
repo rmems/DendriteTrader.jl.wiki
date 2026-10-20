@@ -67,6 +67,8 @@ walk_forward_splits(n; train_size, validation_size, test_size, embargo, max_hori
 
 Builds expanding-window splits over indices `1:n`. Each split has `train = 1:train_end`, then `embargo` skipped indices, then `validation`, then `embargo`, then `test`. The next split's training window extends to the previous `test_end`. It throws if `embargo < max_horizon` or if not even one complete split fits. `ChronologicalSplit` checks that ranges are non-empty, ordered, and separated by exactly `embargo`.
 
+**Known gap:** `embargo` and `max_horizon` are counted in rows, not event sequences, so when several rows share one exchange event an event-denominated horizon under-embargoes. `test/leakage_splits_labels.jl` pins this with `@test_broken` assertions (#108, [`5c3f26c`](https://github.com/rmems/DendriteTrader.jl/commit/5c3f26c)); see [Testing](Testing.md).
+
 The function returns index ranges only. Applying them to frames and targets is up to the caller.
 
 ## Forecast Models
