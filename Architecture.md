@@ -30,6 +30,7 @@ DendriteTrader                      src/DendriteTrader.jl
 ├── Experiments                     src/experiments/Splits.jl       ChronologicalSplit, walk_forward_splits
 ├── Models                          src/models/                     ForecastHorizon, Forecast, baselines
 ├── Spikes                          src/spikes/                     AbstractSpikeEncoder, DeltaEncoder, SpikeFrame
+├── Simulation                      src/simulation/                 simulate!, latency/feed clocks, fills, PaperPortfolio, parity (#106)
 ├── (top level)                     TradeSignal, validate_signal, ExecutionEngine, ExecutionDecision,
 │                                   SignalEvent, load_config, load_history, DydxClient, RateLimiter,
 │                                   PriceCache, start!/stop! (ZMQ listener)
@@ -105,7 +106,7 @@ flowchart LR
 
 `walk_forward_splits` returns index ranges only. Slicing the frame and targets by those ranges is up to the caller. See [Market Replay](Market-Replay.md) and [Research Pipeline](Research-Pipeline.md).
 
-`docs/src/experiments.md` describes a longer target pipeline (`spike encoder -> forecast model -> calibration -> policy -> paper simulator -> evidence artifacts`). At this commit the code has no calibration step, no forecast-driven policy, and no spiking (LIF) model. The models are the three non-SNN baselines (`StationaryModel`, `ImbalanceRule`, `RidgeClassifier`).
+`docs/src/experiments.md` describes a longer target pipeline (`spike encoder -> forecast model -> calibration -> policy -> paper simulator -> evidence artifacts`). Since #106 (`5553736`) the policy and paper-simulator stages exist: `ForecastPolicy` turns forecasts into long/flat IOC orders, and `simulate!` runs them through the latency-aware paper simulator (see [Paper Simulation](Paper-Simulation.md)). There is still no calibration step, no spiking (LIF) model, and no evidence-artifact/manifest writer (plan Tasks 6-7). The models are the three non-SNN baselines (`StationaryModel`, `ImbalanceRule`, `RidgeClassifier`).
 
 ## Repository Boundary
 
@@ -122,6 +123,7 @@ Two caveats visible in the code:
 
 - The engine does keep an in-memory paper position book (`positions`, `last_prices`) and computes gross notional exposure with `portfolio_risk`. Nothing is persisted except the optional event log.
 - The `Backtest` harness computes paper realized PnL and win rate for its own report. Persistent accounting still belongs to `metabolic-ledger`.
+- `Simulation.PaperPortfolio` is an integer evaluation state that, in `:long_flat` mode, mirrors the `metabolic-ledger` accounting contract and is checked against vendored `metabolic-ledger.parity.v1` fixtures. It is not an authoritative ledger.
 
 | Repo | Owns |
 |------|------|

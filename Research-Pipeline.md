@@ -114,4 +114,4 @@ Example from `test/spikes.jl` (`scale=1, threshold=1, saturation=4`): rows `(0,0
 
 ## Not in the Code Yet
 
-`docs/src/experiments.md` and `docs/superpowers/plans/2026-09-20-snn-hft-experiments.md` describe calibration, policies, a paper simulator, LIF networks, and evidence artifacts. None of these exist in `src/` at this commit.
+`docs/src/experiments.md` and `docs/superpowers/plans/2026-09-20-snn-hft-experiments.md` also describe calibration, LIF networks, and evidence artifacts. None of these exist in `src/` at `5553736`. The policy and paper-simulator stages did land in #106 (plan Task 5); see [Paper Simulation](Paper-Simulation.md).

@@ -26,14 +26,16 @@ test/
 ├── market_replay.jl         # L2 replay API, validation, JSONL loading, transactional replay
 ├── features.jl              # causal features, labels, training-fitted normalization
 ├── leakage.jl               # leakage canaries, numeric edge cases, walk-forward splits
+├── simulation.jl            # paper simulator: clocks, fills, leakage, FIFO oracle, reconciliation, parity (#106)
 ├── leakage_splits_labels.jl # split/label leakage canaries with leaky controls (#108)
 ├── fixtures/
-│   └── book_session.jsonl   # six SIM/XYZ replay events
+│   ├── book_session.jsonl   # six SIM/XYZ replay events
+│   └── metabolic_ledger_parity_v1/  # vendored parity.v1 fixtures + PROVENANCE.json (re-vendor, never edit)
 └── integration/
     └── test_dydx.jl         # dYdX v4 integration tests (gated)
 ```
 
-`runtests.jl` includes `models.jl` and `spikes.jl` at the top, and `integration/test_dydx.jl`, `market_replay.jl`, `features.jl`, `leakage.jl`, and `leakage_splits_labels.jl` at the end.
+`runtests.jl` includes `models.jl` and `spikes.jl` at the top, and `integration/test_dydx.jl`, `market_replay.jl`, `features.jl`, `leakage.jl`, `simulation.jl`, and `leakage_splits_labels.jl` at the end.
 
 ### Unit Tests (runtests.jl)
 
@@ -67,6 +69,7 @@ test/
 | `leakage_splits_labels.jl` | Walk-forward splits checked by event sequence (feature frames with skipped events, row tables with several rows per event); `RidgeClassifier` parameters independent of rows and labels past the training frame; `MovementTarget` cannot reach `predict!`, `encode!`, `transform!`, sizing, or signal-execution APIs. Each canary has a deliberately leaky control. Two `@test_broken` assertions document a known gap (see below). |
 | `models.jl` | `Forecast` validation, fit/predict/reset for all three baselines, no look-ahead in training targets |
 | `spikes.jl` | `DeltaEncoder` counts, saturation, threshold, reset, cross-call ordering, `spike_density` |
+| `simulation.jl` | "Paper simulation (RM-1864)": input contracts, separate clocks, taker/passive/partial fills, cancel latency, deterministic hashes, eleven numbered leakage testsets, randomized price-time FIFO oracle, zero-latency labelling, per-event reconciliation, stale/missing marks, parity.v1 fixtures and round-trip. See [Paper Simulation](Paper-Simulation.md). |
 
 ### Integration Tests (test_dydx.jl)
 

@@ -3,7 +3,7 @@
 ![Banner](images/banner.jpg)
 **Julia strategy, diagnostics, paper-trading, and control-plane tooling for neural trading systems.**
 
-DendriteTrader consumes neural trade signals, applies a confidence gate, sizes positions with built-in Kelly/fractional-Kelly helpers, enforces per-signal and portfolio-level exposure caps, tracks paper positions, and offers read-only dYdX v4 market data. It also contains an event-driven market-microstructure research layer: deterministic integer-tick L2 replay, causal features and labels, walk-forward splits, baseline forecast models, and a delta spike encoder.
+DendriteTrader consumes neural trade signals, applies a confidence gate, sizes positions with built-in Kelly/fractional-Kelly helpers, enforces per-signal and portfolio-level exposure caps, tracks paper positions, and offers read-only dYdX v4 market data. It also contains an event-driven market-microstructure research layer: deterministic integer-tick L2 replay, causal features and labels, walk-forward splits, baseline forecast models, a delta spike encoder, and a latency-aware paper simulator with `metabolic-ledger` parity fixtures (#106).
 
 It is experimental software. The README says it is not a production HFT runtime, a profit claim, or financial advice. Low-latency execution loops belong in Rust services such as `corpus-ipc`.
 
@@ -20,6 +20,7 @@ It is experimental software. The README says it is not a production HFT runtime,
 | [Backtest](Backtest.md) | `BacktestConfig`, `run_backtest`, position model, metrics, I/O |
 | [Market Replay](Market-Replay.md) | `BookDelta`, `TradePrint`, `OrderBookState`, `replay!`, `load_session_jsonl` |
 | [Research Pipeline](Research-Pipeline.md) | Features, normalization, labels, splits, forecast baselines, spike encoder |
+| [Paper Simulation](Paper-Simulation.md) | `simulate!`, latency and feed clocks, `L2QueueApproximation` fills, `PaperPortfolio`, parity fixtures |
 | [Testing](Testing.md) | Test layout, CI workflows, running tests locally |
 
 ## Ecosystem Role
@@ -46,6 +47,7 @@ It is experimental software. The README says it is not a production HFT runtime,
 | `Market` | Integer-tick L2 events, order book state, transactional replay |
 | `Features` / `Experiments` | Causal microstructure features, z-score normalization, event-horizon labels, embargoed splits |
 | `Models` / `Spikes` | `StationaryModel`, `ImbalanceRule`, `RidgeClassifier`; `DeltaEncoder` → `SpikeFrame` |
+| `Simulation` | `simulate!` paper simulator: `FixedLatency`, feed-delay models, `L2QueueApproximation`, `FeeSchedule`, `RiskLimits`, `PaperPortfolio`, `SimulationResult` with SHA-256 `result_hash` |
 
 ## Quick Start
 
@@ -82,6 +84,7 @@ From `Project.toml` (`julia = "1.10"` compat):
 | `JSON` | 0.21, 1.9 | Signal, event log, and replay JSONL parsing |
 | `LinearAlgebra` | 1.10 | Ridge solve in `RidgeClassifier` |
 | `Printf` | 1.10 | Backtest summary formatting |
+| `SHA` | 0.7, 1 | `SimulationResult.result_hash` |
 | `TOML` | 1 | `load_config` for `.toml` |
 | `YAML` | 0.4 | `load_config` for `.yaml` / `.yml` |
 | `ZMQ` | 1.2 | ZeroMQ SUB socket for signal ingestion |
@@ -92,4 +95,4 @@ Dual-licensed under MIT or Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE-2.0`).
 
 ---
 
-*Wiki refreshed from code at [`9d1cb2e`](https://github.com/rmems/DendriteTrader.jl/commit/9d1cb2ec3ac2e77f3943dbdbc2677bb9d1759d73) by Wiki Keeper (Grok Bot).*
+*Wiki refreshed from code at [`5553736`](https://github.com/rmems/DendriteTrader.jl/commit/5553736) by Wiki Keeper (Grok Bot).*
