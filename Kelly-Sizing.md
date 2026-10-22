@@ -35,7 +35,7 @@ println(position.risk)            # Moderate
 kelly_fraction(; win_rate, avg_win, avg_loss) -> Float64
 ```
 
-Compute a conservative half-Kelly position fraction from historical trade statistics: `b = avg_win / avg_loss`, `full = (p·b − q) / b`, result `clamp(full × 0.5, 0.0, 0.20)`. `win_rate` is clamped to `[0, 1]`, and `avg_win` / `avg_loss` are floored at `1e-9`.
+Compute a conservative half-Kelly position fraction from historical trade statistics: `b = avg_win / avg_loss`, `full = (p·b − q) / b`, output capped to `[0.0, 0.20]` (sizing policy: a negative edge returns `0.0`). Inputs are validated, not coerced: `win_rate` must be finite and in `[0, 1]`, `avg_win` and `avg_loss` finite and `> 0`, and the ratio `avg_win / avg_loss` finite and `> 0`; otherwise it throws `ArgumentError`.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -45,7 +45,7 @@ Compute a conservative half-Kelly position fraction from historical trade statis
 
 ```julia
 f = kelly_fraction(win_rate = 0.55, avg_win = 8.50, avg_loss = 5.20)
-# f is clamped to [0.0, 0.20]
+# f is capped to [0.0, 0.20]
 
 f_bad = kelly_fraction(win_rate = 0.40, avg_win = 1.0, avg_loss = 2.0)
 # f_bad == 0.0 (negative edge)
@@ -57,7 +57,7 @@ f_bad = kelly_fraction(win_rate = 0.40, avg_win = 1.0, avg_loss = 2.0)
 half_kelly(p, b) -> Float64
 ```
 
-Compute the half-Kelly fraction for win probability `p` and payoff ratio `b`. `p` is clamped to `[0, 1]`, `b` is floored at `1e-9`, and the result is clamped to `[0.0, 1.0]`. The `0.20` cap applies only to `kelly_fraction`.
+Compute the half-Kelly fraction for win probability `p` and payoff ratio `b`. `p` must be finite and in `[0, 1]` and `b` finite and `> 0`, else `ArgumentError`. The result is capped to `[0.0, 1.0]`. The `0.20` cap applies only to `kelly_fraction`.
 
 ```julia
 hk = half_kelly(0.60, 1.5)
@@ -70,7 +70,7 @@ hk = half_kelly(0.60, 1.5)
 from_confidence(; confidence, payoff_ratio=1.5) -> Float64
 ```
 
-Map neural confidence `[0, 1]` directly to a half-Kelly position fraction. `payoff_ratio` is interpreted as an odds-style average win/loss ratio.
+Map neural confidence `[0, 1]` directly to a half-Kelly position fraction. `payoff_ratio` is interpreted as an odds-style average win/loss ratio. It delegates to `half_kelly`, so an out-of-range confidence or a non-positive payoff ratio throws `ArgumentError`.
 
 ```julia
 f = from_confidence(confidence = 0.90, payoff_ratio = 1.5)
@@ -124,7 +124,7 @@ Result struct from `size_position`.
 size_position(; confidence, price, account_balance, payoff_ratio=1.5, kelly_scalar=0.5) -> PositionSize
 ```
 
-Compute full position sizing from neural confidence: `k = clamp(full_kelly × kelly_scalar, 0.0, 1.0)`, `units = k × account_balance / price`. Non-positive prices or balances return a zero-sized position. `ExecutionEngine` calls this with the default `kelly_scalar = 0.5` and then caps units at `max_position_size`.
+Compute full position sizing from neural confidence: `k = clamp(full_kelly × kelly_scalar, 0.0, 1.0)`, `units = k × account_balance / price`. Invalid inputs throw `ArgumentError` instead of returning a zero-sized position: `price`, `account_balance`, and `payoff_ratio` must be finite and `> 0`, `confidence` finite and in `[0, 1]`, `kelly_scalar` finite and `>= 0`, and the derived unit count finite. `kelly_scalar = 0` is valid and gives zero units. `ExecutionEngine` calls this with the default `kelly_scalar = 0.5`, turns an `ArgumentError` into a `sizing_reject`, and rejects (never shrinks) units over its position caps.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

@@ -44,8 +44,8 @@ result = run_backtest(config_log, signals)
 
 ```julia
 BacktestConfig(; initial_balance, confidence_threshold, payoff_ratio,
-               max_position_size, risk_free_rate, slippage_pct, commission_pct,
-               log_file)
+               max_position_size, max_position_fraction, risk_free_rate,
+               slippage_pct, commission_pct, log_file)
 ```
 
 | Field | Type | Default | Description |
@@ -53,7 +53,8 @@ BacktestConfig(; initial_balance, confidence_threshold, payoff_ratio,
 | `initial_balance` | `Float64` | 10,000 | Starting account balance |
 | `confidence_threshold` | `Float32` | 0.85 | Minimum signal confidence to execute |
 | `payoff_ratio` | `Float64` | 1.5 | Average win/loss ratio for Kelly sizing |
-| `max_position_size` | `Float64` | 10.0 | Hard cap on position units |
+| `max_position_size` | `Float64` | `Inf` | Optional absolute cap on order units; an entry above it is rejected, not shrunk. `NaN` or `<= 0` throws |
+| `max_position_fraction` | `Float64` | `1.0` | Relative cap on the projected per-ticker position over the cash balance passed to `execute_signal!`; closes are exempt. Must be finite and positive |
 | `risk_free_rate` | `Float64` | 0.0 | Annualized risk-free rate for Sharpe/Sortino |
 | `slippage_pct` | `Float64` | 0.0 | Slippage percentage per trade |
 | `commission_pct` | `Float64` | 0.0 | Commission percentage per trade |
@@ -70,7 +71,7 @@ The `log_file` keyword overrides `config.log_file` if provided; pass `nothing` t
 
 ### Engine Setup
 
-`run_backtest` builds a fresh `ExecutionEngine` from `confidence_threshold`, `max_position_size`, `payoff_ratio`, and `log_file`. It does not pass `max_portfolio_exposure`, so the engine runs with the unlimited (`Inf`) default. Each signal is executed with `observed_ns = signal.timestamp_ns`, so latency does not depend on the wall clock. The engine's event log is closed (`close_log!`) when the run ends.
+`run_backtest` builds a fresh `ExecutionEngine` from `confidence_threshold`, `max_position_size`, `max_position_fraction`, `payoff_ratio`, and `log_file`. It does not pass `max_portfolio_exposure`, so the engine runs with the unlimited (`Inf`) default. Each signal is executed with `observed_ns = signal.timestamp_ns`, so latency does not depend on the wall clock. The engine's event log is closed (`close_log!`) when the run ends.
 
 ### Position Model
 

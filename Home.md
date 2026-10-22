@@ -56,7 +56,7 @@ using DendriteTrader
 
 engine = ExecutionEngine(
     confidence_threshold   = Float32(0.85),
-    max_position_size      = 10.0,
+    max_position_fraction  = 1.0,         # default; orders over a cap are rejected, not shrunk
     max_portfolio_exposure = 100_000.0,   # default Inf (unlimited)
     payoff_ratio           = 1.5,
 )

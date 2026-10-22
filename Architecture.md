@@ -67,15 +67,18 @@ flowchart TD
     Gate -- no --> R1["gate_reject"]
     Gate -- yes --> Neutral{"side == Neutral?"}
     Neutral -- yes --> R2["neutral_reject"]
-    Neutral -- no --> Size["size_position<br/>(Kelly units)"]
-    Size --> Cap["units = min(units, max_position_size)<br/>or position_units_override"]
-    Cap --> Zero{"units <= 0?"}
+    Neutral -- no --> Size{"size_position<br/>(Kelly units) valid?"}
+    Size -- "ArgumentError" --> R5["sizing_reject<br/>invalid_sizing_input:"]
+    Size -- yes --> Units["units = Kelly units<br/>or position_units_override"]
+    Units --> Cap{"units > max_position_size, or projected<br/>ticker notional > max_position_fraction × balance?"}
+    Cap -- "yes (override throws ArgumentError)" --> R6["max_position_reject"]
+    Cap -- no --> Zero{"units <= 0?"}
     Zero -- yes --> R3["zero_reject"]
     Zero -- no --> Port{"projected gross notional<br/>> max_portfolio_exposure?"}
     Port -- yes --> R4["portfolio_reject"]
     Port -- no --> Book["update positions and last_prices"]
     Book --> Ok["executed event"]
-    R1 & R2 & R3 & R4 & Ok --> Log["events vector<br/>+ optional JSON-lines log"]
+    R1 & R2 & R3 & R4 & R5 & R6 & Ok --> Log["events vector<br/>+ optional JSON-lines log"]
     Ok --> Decision["ExecutionDecision"]
 ```
 

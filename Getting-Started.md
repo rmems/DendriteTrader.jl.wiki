@@ -41,7 +41,7 @@ using DendriteTrader
 
 engine = ExecutionEngine(
     confidence_threshold = Float32(0.85),
-    max_position_size    = 10.0,
+    max_position_fraction = 1.0,   # default per-ticker cap: projected notional <= 1.0 × balance
     payoff_ratio         = 1.5,
 )
 
@@ -73,7 +73,7 @@ end
 ```yaml
 # engine.yaml
 confidence_threshold: 0.90
-max_position_size: 25.0
+max_position_fraction: 0.8
 max_portfolio_exposure: 100000.0
 payoff_ratio: 1.75
 log_file: events.jsonl      # resolved relative to this file
