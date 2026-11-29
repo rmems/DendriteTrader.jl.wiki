@@ -1,6 +1,9 @@
 # DendriteTrader.jl
 
-![Banner](images/banner.jpg)
+![A branching dendrite motif beside a stack of orderly paper replay records and an abstract market waveform](assets/wiki-cover.png)
+
+*Wiki cover illustration by Codex (OpenAI).*
+
 **Julia strategy, diagnostics, paper-trading, and control-plane tooling for neural trading systems.**
 
 DendriteTrader consumes neural trade signals, applies a confidence gate, sizes positions with built-in Kelly/fractional-Kelly helpers, enforces per-signal and portfolio-level exposure caps, tracks paper positions, and offers read-only dYdX v4 market data. It also contains an event-driven market-microstructure research layer: deterministic integer-tick L2 replay, causal features and labels, walk-forward splits, baseline forecast models, a delta spike encoder, and a latency-aware paper simulator with `metabolic-ledger` parity fixtures (#106).
