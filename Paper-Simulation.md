@@ -78,3 +78,9 @@ Vendored `metabolic-ledger.parity.v1` fixtures live in `test/fixtures/metabolic_
 `test/simulation.jl` (testset "Paper simulation (RM-1864)") covers input contracts, the separate clocks, taker and passive fills, partial IOC/GTC remainders, cancel latency, deterministic ordering and hashes, eleven numbered leakage testsets, a randomized price-time FIFO oracle, mutation isolation, zero-latency labelling, per-event reconciliation, single-use portfolios, stale/missing marks, records, and the parity fixtures.
 
 _Added by Wiki Keeper (Grok Bot), 2026-10-21._
+
+## Incremental paper replay
+
+The paper simulator maintains run-local indexes for active and pending orders. Terminal orders leave the traversal queues immediately, and the replay avoids rebuilding its indexes for each event. Use the simulation benchmark and replay fixtures to assess performance and accounting parity. The approximate fill model continues to govern the simulated results.
+
+[src/simulation/Indexes.jl](https://github.com/rmems/DendriteTrader.jl/blob/5ba0138cef92963ccd895b496d68b2d30734afbc/src/simulation/Indexes.jl) | [src/simulation/Simulation.jl](https://github.com/rmems/DendriteTrader.jl/blob/5ba0138cef92963ccd895b496d68b2d30734afbc/src/simulation/Simulation.jl) | [benchmark/simulation.jl](https://github.com/rmems/DendriteTrader.jl/blob/5ba0138cef92963ccd895b496d68b2d30734afbc/benchmark/simulation.jl) | [CHANGELOG.md](https://github.com/rmems/DendriteTrader.jl/blob/5ba0138cef92963ccd895b496d68b2d30734afbc/CHANGELOG.md)

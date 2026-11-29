@@ -95,4 +95,10 @@ Dual-licensed under MIT or Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE-2.0`).
 
 ---
 
-*Wiki refreshed from code at [`5553736`](https://github.com/rmems/DendriteTrader.jl/commit/5553736) by Wiki Keeper (Grok Bot).*
+## Latest documentation refresh
+
+- [Incremental paper replay](Paper-Simulation#incremental-paper-replay)
+- [Devin DeepWiki](https://app.devin.ai/org/your-organization-d33af45a/wiki/rmems/DendriteTrader.jl?branch=main)
+- [Repository revision reviewed](https://github.com/rmems/DendriteTrader.jl/tree/5ba0138cef92963ccd895b496d68b2d30734afbc)
+
+*Wiki updates by Codex (OpenAI).*
